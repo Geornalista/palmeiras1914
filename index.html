@@ -472,7 +472,7 @@
                 <div class="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-200 dark:border-gray-700 p-5 mb-6">
                     <div class="mb-4">
                         <h3 class="text-lg font-bold text-gray-900 dark:text-white">Comparação histórica</h3>
-                        <p class="text-sm text-gray-500 dark:text-gray-400 mt-1">Escolha dois intervalos de anos. A comparação considera todas as partidas do Palmeiras na base, sem interferência da busca textual ou do filtro da aba Partidas.</p>
+                        <p class="text-sm text-gray-500 dark:text-gray-400 mt-1">Escolha dois intervalos de datas. A comparação considera todas as partidas do Palmeiras na base, sem interferência da busca textual ou do filtro da aba Partidas.</p>
                     </div>
                     <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
                         <div class="rounded-lg border border-emerald-200 dark:border-emerald-800 bg-emerald-50/60 dark:bg-emerald-900/10 p-4">
@@ -916,8 +916,7 @@
             allData.forEach(row => {
                 const isoDate = normalizeMatchDate(row['Data']);
                 if (!isoDate) return;
-                const year = Number(isoDate.slice(0, 4));
-                if (year < startYear || year > endYear) return;
+                if (isoDate < startDate || isoDate > endDate) return;
 
                 const homeIsPalmeiras = isPalmeiras(row['Mandante']);
                 const awayIsPalmeiras = isPalmeiras(row['Visitante']);
@@ -981,8 +980,8 @@
 
             const stats1 = calculatePeriodStats(values[0].start, values[0].end);
             const stats2 = calculatePeriodStats(values[1].start, values[1].end);
-            const label1 = `${values[0].start}–${values[0].end}`;
-            const label2 = `${values[1].start}–${values[1].end}`;
+            const label1 = `${values[0].start.split('-').reverse().join('/')}–${values[0].end.split('-').reverse().join('/')}`;
+            const label2 = `${values[1].start.split('-').reverse().join('/')}–${values[1].end.split('-').reverse().join('/')}`;
 
             document.getElementById('comparison-summary').innerHTML = `
                 <div class="rounded-xl border border-emerald-200 dark:border-emerald-800 bg-emerald-50/70 dark:bg-emerald-900/10 p-4">
