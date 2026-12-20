@@ -275,6 +275,25 @@
                         </div>
                         <p class="text-[10px] text-gray-500 dark:text-gray-400 mt-1 ml-1">Use vírgula (,) ou Enter para
                             adicionar um termo.</p>
+
+                        <!-- Filtro por período -->
+                        <div class="grid grid-cols-1 sm:grid-cols-[1fr_1fr_auto] gap-2 mt-3 items-end">
+                            <label class="block text-xs font-semibold text-gray-600 dark:text-gray-300">
+                                Data inicial
+                                <input type="date" id="dateFrom"
+                                    class="mt-1 block w-full rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-800 dark:text-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-palmeiras-light">
+                            </label>
+                            <label class="block text-xs font-semibold text-gray-600 dark:text-gray-300">
+                                Data final
+                                <input type="date" id="dateTo"
+                                    class="mt-1 block w-full rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-800 dark:text-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-palmeiras-light">
+                            </label>
+                            <button type="button" id="clearDateFilter"
+                                class="px-3 py-2 rounded-lg text-sm font-semibold text-palmeiras-dark dark:text-palmeiras-light border border-palmeiras-light/40 hover:bg-palmeiras-bg dark:hover:bg-gray-700 transition-colors">
+                                Limpar datas
+                            </button>
+                        </div>
+                        <p class="text-[10px] text-gray-500 dark:text-gray-400 mt-1 ml-1">Deixe em branco para não limitar por aquela extremidade do período.</p>
                     </div>
                 </div>
             </div>
@@ -484,6 +503,13 @@
 
         document.addEventListener('DOMContentLoaded', () => {
             document.getElementById('csvFileInput').addEventListener('change', handleFileUpload);
+            document.getElementById('dateFrom').addEventListener('change', renderData);
+            document.getElementById('dateTo').addEventListener('change', renderData);
+            document.getElementById('clearDateFilter').addEventListener('click', () => {
+                document.getElementById('dateFrom').value = '';
+                document.getElementById('dateTo').value = '';
+                renderData();
+            });
             loadServerCSVData();
 
             // Evento para criar tags quando o usuário digita uma vírgula
@@ -686,7 +712,23 @@
             document.getElementById('stat-aproveitamento').innerText = aproveitamento.toFixed(2).replace('.', ',') + '%';
         }
 
-        // A pesquisa agora usa a lista de tags ativas + o texto que estiver na caixa
+        // Converte datas do CSV (dd/mm/aaaa ou aaaa-mm-dd) para aaaa-mm-dd.
+        // O formato ISO permite comparar datas diretamente, inclusive os limites do período.
+        function normalizeMatchDate(value) {
+            if (!value) return '';
+            const raw = String(value).trim();
+            let match = raw.match(/^(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{4})$/);
+            if (match) {
+                const day = match[1].padStart(2, '0');
+                const month = match[2].padStart(2, '0');
+                return `${match[3]}-${month}-${day}`;
+            }
+            match = raw.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+            if (match) return `${match[1]}-${match[2].padStart(2, '0')}-${match[3].padStart(2, '0')}`;
+            return '';
+        }
+
+        // A pesquisa combina os termos digitados com o intervalo de datas informado.
         function renderData() {
             if (allData.length === 0) return;
 
@@ -706,10 +748,24 @@
                 return new RegExp('\\b' + escapedTerm); // \b é a fronteira de palavra (word boundary)
             });
 
+            const dateFrom = document.getElementById('dateFrom').value;
+            const dateTo = document.getElementById('dateTo').value;
+
             const filteredData = allData.filter(row => {
-                if (searchRegexes.length === 0) return true;
-                // Testa se a expressão regular é satisfeita (evita que "cafu" ache "tocafundo")
-                return searchRegexes.every(regex => regex.test(row._searchString));
+                // Filtro textual: todos os termos precisam aparecer no registro.
+                const matchesSearch = searchRegexes.length === 0 ||
+                    searchRegexes.every(regex => regex.test(row._searchString));
+                if (!matchesSearch) return false;
+
+                // Filtro temporal inclusivo. Registros sem data válida não entram
+                // quando pelo menos um dos limites de data estiver preenchido.
+                if (dateFrom || dateTo) {
+                    const matchDate = normalizeMatchDate(row['Data']);
+                    if (!matchDate) return false;
+                    if (dateFrom && matchDate < dateFrom) return false;
+                    if (dateTo && matchDate > dateTo) return false;
+                }
+                return true;
             });
 
             calcularEstatisticas(filteredData);
