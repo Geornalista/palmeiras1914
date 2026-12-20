@@ -516,6 +516,40 @@
                     <div id="comparison-chart" class="space-y-5"></div>
                     <p class="text-xs text-gray-500 dark:text-gray-400 mt-5">Cada indicador utiliza sua própria escala vertical. Valores maiores não significam necessariamente desempenho melhor, por exemplo, gols sofridos por jogo.</p>
                 </div>
+
+                <!-- Comparações avançadas -->
+                <div class="grid grid-cols-1 xl:grid-cols-2 gap-5 mt-6">
+                    <section class="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-200 dark:border-gray-700 p-5">
+                        <h3 class="text-base font-bold text-gray-900 dark:text-white mb-1">Comparação por competição</h3>
+                        <p class="text-xs text-gray-500 dark:text-gray-400 mb-3">Selecione uma competição para comparar os dois períodos.</p>
+                        <select id="competitionFilter" class="w-full rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-900 dark:text-white px-3 py-2 text-sm mb-4">
+                            <option value="__ALL__">Todas as competições</option>
+                        </select>
+                        <div id="competition-comparison" class="space-y-3"></div>
+                    </section>
+
+                    <section class="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-200 dark:border-gray-700 p-5">
+                        <h3 class="text-base font-bold text-gray-900 dark:text-white mb-1">Mandante × visitante</h3>
+                        <p class="text-xs text-gray-500 dark:text-gray-400 mb-4">Desempenho do Palmeiras em casa e fora, em cada período.</p>
+                        <div id="venue-comparison" class="space-y-5"></div>
+                    </section>
+                </div>
+
+                <section class="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-200 dark:border-gray-700 p-5 mt-6">
+                    <h3 class="text-base font-bold text-gray-900 dark:text-white mb-1">Ranking de jogadores</h3>
+                    <p class="text-xs text-gray-500 dark:text-gray-400 mb-4">Participações em partidas registradas nas escalações. Um jogador conta no máximo uma vez por partida.</p>
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
+                        <div>
+                            <h4 id="players-period1-title" class="font-bold text-emerald-700 dark:text-emerald-300 mb-2">Período 1</h4>
+                            <div id="players-period1" class="overflow-x-auto"></div>
+                        </div>
+                        <div>
+                            <h4 id="players-period2-title" class="font-bold text-red-600 dark:text-white mb-2">Período 2</h4>
+                            <div id="players-period2" class="overflow-x-auto"></div>
+                        </div>
+                    </div>
+                    <p class="text-xs text-gray-500 dark:text-gray-400 mt-4">A base não informa os autores dos gols. Para um ranking de artilheiros, será necessário acrescentar uma base de gols por jogador.</p>
+                </section>
             </div>
         </div>
 
@@ -579,6 +613,7 @@
                 renderData();
             });
             document.getElementById('updateComparison').addEventListener('click', renderPeriodComparison);
+            document.getElementById('competitionFilter').addEventListener('change', renderAdvancedComparisons);
             ['compare1Start', 'compare1End', 'compare2Start', 'compare2End'].forEach(id => {
                 document.getElementById(id).addEventListener('change', renderPeriodComparison);
             });
@@ -1062,7 +1097,116 @@
                     </div>
                 </section>
             `;
+            renderAdvancedComparisons();
+        }
 
+
+        function getComparisonPeriods() {
+            return [
+                { start: parseUserDate(document.getElementById('compare1Start').value), end: parseUserDate(document.getElementById('compare1End').value) },
+                { start: parseUserDate(document.getElementById('compare2Start').value), end: parseUserDate(document.getElementById('compare2End').value) }
+            ];
+        }
+
+        function getPeriodMatches(period, competition = '__ALL__', venue = 'all') {
+            return allData.filter(row => {
+                const date = normalizeMatchDate(row['Data']);
+                if (!date || date < period.start || date > period.end) return false;
+                if (competition !== '__ALL__' && String(row['Campeonato'] || '').trim() !== competition) return false;
+                const home = isPalmeiras(row['Mandante']);
+                const away = isPalmeiras(row['Visitante']);
+                if (!home && !away) return false;
+                if (venue === 'home' && !home) return false;
+                if (venue === 'away' && !away) return false;
+                return true;
+            });
+        }
+
+        function summarizeMatches(matches) {
+            const stats = { games: 0, wins: 0, draws: 0, losses: 0, goalsFor: 0, goalsAgainst: 0 };
+            matches.forEach(row => {
+                const home = isPalmeiras(row['Mandante']);
+                const gh = Number.parseInt(row['GOLS_H'], 10), ga = Number.parseInt(row['GOLS_A'], 10);
+                if (!Number.isFinite(gh) || !Number.isFinite(ga)) return;
+                const scored = home ? gh : ga, conceded = home ? ga : gh;
+                stats.games++; stats.goalsFor += scored; stats.goalsAgainst += conceded;
+                if (scored > conceded) stats.wins++; else if (scored === conceded) stats.draws++; else stats.losses++;
+            });
+            stats.pointsEfficiency = stats.games ? (stats.wins * 3 + stats.draws) / (stats.games * 3) * 100 : 0;
+            stats.winRate = stats.games ? stats.wins / stats.games * 100 : 0;
+            stats.goalDifference = stats.goalsFor - stats.goalsAgainst;
+            return stats;
+        }
+
+        function populateCompetitionOptions() {
+            const select = document.getElementById('competitionFilter');
+            if (!select || select.dataset.loaded === 'yes') return;
+            const competitions = [...new Set(allData.map(row => String(row['Campeonato'] || '').trim()).filter(Boolean))]
+                .sort((a, b) => a.localeCompare(b, 'pt-BR'));
+            select.innerHTML = '<option value="__ALL__">Todas as competições</option>' +
+                competitions.map(name => `<option value="${name.replace(/&/g, '&amp;').replace(/"/g, '&quot;')}">${name}</option>`).join('');
+            select.dataset.loaded = 'yes';
+        }
+
+        function renderMiniComparison(targetId, stats1, stats2) {
+            const target = document.getElementById(targetId);
+            const rows = [
+                ['Jogos', 'games'], ['Vitórias', 'wins'], ['Empates', 'draws'],
+                ['Derrotas', 'losses'], ['Gols pró', 'goalsFor'],
+                ['Gols sofridos', 'goalsAgainst'], ['Aproveitamento', 'pointsEfficiency', '%']
+            ];
+            target.innerHTML = rows.map(([label, key, suffix = '']) => {
+                const a = stats1[key] || 0, b = stats2[key] || 0;
+                const max = Math.max(a, b, 0.0001);
+                return `<div class="py-2 border-b border-gray-100 dark:border-gray-700 last:border-0">
+                    <div class="flex justify-between text-xs mb-1"><span class="font-semibold text-gray-700 dark:text-gray-200">${label}</span><span class="text-gray-600 dark:text-gray-300">${formatComparisonNumber(a, key === 'pointsEfficiency' ? 2 : 0)}${suffix} × ${formatComparisonNumber(b, key === 'pointsEfficiency' ? 2 : 0)}${suffix}</span></div>
+                    <div class="grid grid-cols-2 gap-2">
+                        <div class="h-2 rounded bg-gray-100 dark:bg-gray-700 overflow-hidden"><div class="h-full bg-emerald-600" style="width:${a / max * 100}%"></div></div>
+                        <div class="h-2 rounded bg-gray-100 dark:bg-gray-700 overflow-hidden"><div class="h-full bg-red-600 dark:bg-white" style="width:${b / max * 100}%"></div></div>
+                    </div>
+                </div>`;
+            }).join('');
+        }
+
+        function renderPlayerRanking(matches, targetId) {
+            const counts = new Map();
+            const playerColumns = ['Goleiro', ...Array.from({ length: 24 }, (_, i) => `Jog${i + 1}`)];
+            matches.forEach(row => {
+                const seen = new Set();
+                playerColumns.forEach(column => {
+                    const name = String(row[column] || '').trim();
+                    if (name && !seen.has(name.toLocaleLowerCase('pt-BR'))) {
+                        seen.add(name.toLocaleLowerCase('pt-BR'));
+                        counts.set(name, (counts.get(name) || 0) + 1);
+                    }
+                });
+            });
+            const ranking = [...counts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'pt-BR')).slice(0, 15);
+            const target = document.getElementById(targetId);
+            target.innerHTML = ranking.length ? `<table class="w-full text-sm"><thead><tr class="text-left text-xs text-gray-500 dark:text-gray-400 border-b border-gray-200 dark:border-gray-700"><th class="py-2 pr-2">#</th><th class="py-2">Jogador</th><th class="py-2 text-right">Jogos</th></tr></thead><tbody>${ranking.map(([name, games], i) => `<tr class="border-b border-gray-100 dark:border-gray-700"><td class="py-2 pr-2 text-gray-500">${i + 1}</td><td class="py-2 font-medium text-gray-800 dark:text-gray-200">${name}</td><td class="py-2 text-right font-bold">${games}</td></tr>`).join('')}</tbody></table>` : '<p class="text-sm text-gray-500">Nenhuma escalação encontrada neste período.</p>';
+        }
+
+        function renderAdvancedComparisons() {
+            const periods = getComparisonPeriods();
+            if (periods.some(p => !p.start || !p.end || p.start > p.end)) return;
+            const labels = periods.map(p => `${p.start.split('-').reverse().join('/')}–${p.end.split('-').reverse().join('/')}`);
+            populateCompetitionOptions();
+
+            const competition = document.getElementById('competitionFilter').value || '__ALL__';
+            const compStats = periods.map(p => summarizeMatches(getPeriodMatches(p, competition)));
+            const compLabel = competition === '__ALL__' ? 'Todas as competições' : competition;
+            document.getElementById('competition-comparison').innerHTML = `<p class="text-xs text-gray-500 dark:text-gray-400 mb-2">${compLabel}</p><div class="grid grid-cols-2 gap-3"><div class="rounded-lg bg-emerald-50 dark:bg-emerald-900/20 p-3"><p class="text-xs text-emerald-800 dark:text-emerald-300 font-bold">PERÍODO 1</p><p class="text-2xl font-black text-gray-900 dark:text-white">${compStats[0].games}</p><p class="text-xs text-gray-600 dark:text-gray-300">jogos · ${compStats[0].wins} vitórias</p><p class="text-xs mt-1">${formatComparisonNumber(compStats[0].pointsEfficiency, 2)}% aproveitamento</p></div><div class="rounded-lg bg-red-50 dark:bg-gray-700 p-3"><p class="text-xs text-red-700 dark:text-white font-bold">PERÍODO 2</p><p class="text-2xl font-black text-gray-900 dark:text-white">${compStats[1].games}</p><p class="text-xs text-gray-600 dark:text-gray-300">jogos · ${compStats[1].wins} vitórias</p><p class="text-xs mt-1">${formatComparisonNumber(compStats[1].pointsEfficiency, 2)}% aproveitamento</p></div></div>`;
+
+            const venueHTML = periods.map(period => ({
+                home: summarizeMatches(getPeriodMatches(period, '__ALL__', 'home')),
+                away: summarizeMatches(getPeriodMatches(period, '__ALL__', 'away'))
+            }));
+            document.getElementById('venue-comparison').innerHTML = venueHTML.map((item, index) => `<div><h4 class="text-sm font-bold ${index === 0 ? 'text-emerald-700 dark:text-emerald-300' : 'text-red-600 dark:text-white'} mb-2">${labels[index]}</h4><div class="grid grid-cols-2 gap-3"><div class="rounded-lg border border-gray-200 dark:border-gray-700 p-3"><p class="text-xs font-bold mb-1">Mandante</p><p class="text-xl font-black">${item.home.games}</p><p class="text-xs text-gray-500">${item.home.wins}V · ${item.home.draws}E · ${item.home.losses}D</p><p class="text-xs mt-1">${formatComparisonNumber(item.home.pointsEfficiency, 2)}% aproveitamento</p></div><div class="rounded-lg border border-gray-200 dark:border-gray-700 p-3"><p class="text-xs font-bold mb-1">Visitante</p><p class="text-xl font-black">${item.away.games}</p><p class="text-xs text-gray-500">${item.away.wins}V · ${item.away.draws}E · ${item.away.losses}D</p><p class="text-xs mt-1">${formatComparisonNumber(item.away.pointsEfficiency, 2)}% aproveitamento</p></div></div></div>`).join('');
+
+            document.getElementById('players-period1-title').textContent = `Período 1 · ${labels[0]}`;
+            document.getElementById('players-period2-title').textContent = `Período 2 · ${labels[1]}`;
+            renderPlayerRanking(getPeriodMatches(periods[0]), 'players-period1');
+            renderPlayerRanking(getPeriodMatches(periods[1]), 'players-period2');
         }
 
         function isPalmeiras(teamName) {
