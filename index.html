@@ -507,14 +507,14 @@
                 <div id="comparison-summary" class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6"></div>
                 <div class="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-200 dark:border-gray-700 p-5">
                     <div class="flex flex-wrap items-center justify-between gap-3 mb-5">
-                        <h3 class="text-base font-bold text-gray-900 dark:text-white">Indicadores lado a lado</h3>
+                        <h3 class="text-base font-bold text-gray-900 dark:text-white">Comparação gráfica dos indicadores</h3>
                         <div class="flex flex-wrap gap-3 text-xs text-gray-600 dark:text-gray-300">
                             <span class="inline-flex items-center gap-1.5"><span class="w-3 h-3 rounded-sm bg-emerald-600"></span>Período 1</span>
-                            <span class="inline-flex items-center gap-1.5"><span class="w-3 h-3 rounded-sm bg-blue-600"></span>Período 2</span>
+                            <span class="inline-flex items-center gap-1.5"><span class="w-3 h-3 rounded-sm bg-red-600 dark:bg-white"></span>Período 2</span>
                         </div>
                     </div>
                     <div id="comparison-chart" class="space-y-5"></div>
-                    <p class="text-xs text-gray-500 dark:text-gray-400 mt-5">As barras são dimensionadas dentro de cada indicador. Para médias e percentuais, valores maiores não significam necessariamente desempenho melhor, por exemplo, gols sofridos por jogo.</p>
+                    <p class="text-xs text-gray-500 dark:text-gray-400 mt-5">Cada indicador utiliza sua própria escala vertical. Valores maiores não significam necessariamente desempenho melhor, por exemplo, gols sofridos por jogo.</p>
                 </div>
             </div>
         </div>
@@ -997,55 +997,72 @@
             `;
 
             const metrics = [
-                { label: 'Jogos', key: 'games', decimals: 0 },
-                { label: 'Vitórias', key: 'wins', decimals: 0 },
-                { label: 'Empates', key: 'draws', decimals: 0 },
-                { label: 'Derrotas', key: 'losses', decimals: 0 },
-                { label: 'Gols pró', key: 'goalsFor', decimals: 0 },
-                { label: 'Gols sofridos', key: 'goalsAgainst', decimals: 0 },
-                { label: 'Saldo de gols', key: 'goalDifference', decimals: 0, signed: true },
-                { label: 'Aproveitamento', key: 'pointsEfficiency', decimals: 2, suffix: '%' },
-                { label: 'Percentual de vitórias', key: 'winRate', decimals: 2, suffix: '%' },
-                { label: 'Média de gols pró por jogo', key: 'avgGoalsFor', decimals: 2 },
-                { label: 'Média de gols sofridos por jogo', key: 'avgGoalsAgainst', decimals: 2 },
-                { label: 'Média de gols totais por jogo', key: 'avgTotalGoals', decimals: 2 }
+                { label: 'Jogos', key: 'games', decimals: 0, group: 'Números absolutos' },
+                { label: 'Vitórias', key: 'wins', decimals: 0, group: 'Números absolutos' },
+                { label: 'Empates', key: 'draws', decimals: 0, group: 'Números absolutos' },
+                { label: 'Derrotas', key: 'losses', decimals: 0, group: 'Números absolutos' },
+                { label: 'Gols pró', key: 'goalsFor', decimals: 0, group: 'Números absolutos' },
+                { label: 'Gols sofridos', key: 'goalsAgainst', decimals: 0, group: 'Números absolutos' },
+                { label: 'Saldo de gols', key: 'goalDifference', decimals: 0, signed: true, group: 'Números absolutos' },
+                { label: 'Aproveitamento', key: 'pointsEfficiency', decimals: 2, suffix: '%', group: 'Percentuais e médias' },
+                { label: 'Percentual de vitórias', key: 'winRate', decimals: 2, suffix: '%', group: 'Percentuais e médias' },
+                { label: 'Média de gols pró por jogo', key: 'avgGoalsFor', decimals: 2, group: 'Percentuais e médias' },
+                { label: 'Média de gols sofridos por jogo', key: 'avgGoalsAgainst', decimals: 2, group: 'Percentuais e médias' },
+                { label: 'Média de gols totais por jogo', key: 'avgTotalGoals', decimals: 2, group: 'Percentuais e médias' }
             ];
 
-            document.getElementById('comparison-chart').innerHTML = metrics.map(metric => {
+            const format = (value, metric) => {
+                const formatted = formatComparisonNumber(value, metric.decimals);
+                return `${metric.signed && value > 0 ? '+' : ''}${formatted}${metric.suffix || ''}`;
+            };
+
+            const renderMetric = metric => {
                 const v1 = stats1[metric.key];
                 const v2 = stats2[metric.key];
                 const max = Math.max(Math.abs(v1), Math.abs(v2), 0.0001);
-                const width1 = Math.max(0, Math.abs(v1) / max * 100);
-                const width2 = Math.max(0, Math.abs(v2) / max * 100);
-                const format = value => {
-                    const formatted = formatComparisonNumber(value, metric.decimals);
-                    return `${metric.signed && value > 0 ? '+' : ''}${formatted}${metric.suffix || ''}`;
-                };
+                const height1 = Math.max(2, Math.abs(v1) / max * 100);
+                const height2 = Math.max(2, Math.abs(v2) / max * 100);
                 return `
-                    <div class="border-b border-gray-100 dark:border-gray-700 pb-4 last:border-0">
-                        <div class="flex justify-between items-center gap-3 mb-2">
-                            <span class="text-sm font-semibold text-gray-700 dark:text-gray-200">${metric.label}</span>
-                            <span class="text-xs text-gray-500 dark:text-gray-400">${format(v1)} <span class="mx-1">×</span> ${format(v2)}</span>
-                        </div>
-                        <div class="space-y-2">
-                            <div class="flex items-center gap-2">
-                                <span class="w-7 text-[10px] font-bold text-emerald-700 dark:text-emerald-300">P1</span>
-                                <div class="h-3 flex-1 rounded-full bg-gray-100 dark:bg-gray-700 overflow-hidden">
-                                    <div class="h-full rounded-full bg-emerald-600" style="width:${width1}%"></div>
+                    <div class="rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 p-3 sm:p-4 min-w-0">
+                        <h4 class="text-sm font-bold text-gray-800 dark:text-gray-100 text-center min-h-[40px] flex items-center justify-center">${metric.label}</h4>
+                        <div class="h-44 flex items-end justify-center gap-5 sm:gap-8 px-2 pt-5">
+                            <div class="h-full flex-1 max-w-20 flex flex-col justify-end items-center">
+                                <span class="text-xs sm:text-sm font-bold text-emerald-700 dark:text-emerald-300 mb-1">${format(v1, metric)}</span>
+                                <div class="w-full h-32 flex items-end justify-center rounded-t-md bg-gray-100 dark:bg-gray-700/70 overflow-hidden">
+                                    <div class="w-4/5 rounded-t-md bg-emerald-600 transition-all duration-300" style="height:${height1}%"></div>
                                 </div>
-                                <span class="w-16 text-right text-xs font-semibold text-gray-700 dark:text-gray-200">${format(v1)}</span>
+                                <span class="text-[10px] font-bold text-gray-500 dark:text-gray-400 mt-2">P1</span>
                             </div>
-                            <div class="flex items-center gap-2">
-                                <span class="w-7 text-[10px] font-bold text-blue-700 dark:text-blue-300">P2</span>
-                                <div class="h-3 flex-1 rounded-full bg-gray-100 dark:bg-gray-700 overflow-hidden">
-                                    <div class="h-full rounded-full bg-blue-600" style="width:${width2}%"></div>
+                            <div class="h-full flex-1 max-w-20 flex flex-col justify-end items-center">
+                                <span class="text-xs sm:text-sm font-bold text-red-600 dark:text-white mb-1">${format(v2, metric)}</span>
+                                <div class="w-full h-32 flex items-end justify-center rounded-t-md bg-gray-100 dark:bg-gray-700/70 overflow-hidden">
+                                    <div class="w-4/5 rounded-t-md bg-red-600 dark:bg-white transition-all duration-300" style="height:${height2}%"></div>
                                 </div>
-                                <span class="w-16 text-right text-xs font-semibold text-gray-700 dark:text-gray-200">${format(v2)}</span>
+                                <span class="text-[10px] font-bold text-gray-500 dark:text-gray-400 mt-2">P2</span>
                             </div>
                         </div>
                     </div>
                 `;
-            }).join('');
+            };
+
+            const absoluteMetrics = metrics.filter(metric => metric.group === 'Números absolutos');
+            const rateMetrics = metrics.filter(metric => metric.group === 'Percentuais e médias');
+
+            document.getElementById('comparison-chart').innerHTML = `
+                <section class="mb-8">
+                    <h4 class="text-base font-bold text-gray-800 dark:text-gray-100 mb-4">Números absolutos</h4>
+                    <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+                        ${absoluteMetrics.map(renderMetric).join('')}
+                    </div>
+                </section>
+                <section>
+                    <h4 class="text-base font-bold text-gray-800 dark:text-gray-100 mb-4">Percentuais e médias</h4>
+                    <div class="grid grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4">
+                        ${rateMetrics.map(renderMetric).join('')}
+                    </div>
+                </section>
+            `;
+
         }
 
         function isPalmeiras(teamName) {
